@@ -1,7 +1,8 @@
-import * as vscode from 'vscode';
 import {
     DASH_PREFIX_LOOKUP,
     EXACT_NAME_LOOKUP,
+    MAX_DOCUMENT_CHARACTERS,
+    MAX_STYLE_TOKENS,
     STYLE_ATTR_PATTERN,
 } from '../_defs';
 import { StyleToken, TextFragment, StyleCategory } from '@/_types';
@@ -167,12 +168,12 @@ function findBraceCloserIndex(text: string, openIdx: number): number {
 }
 
 /**
- * 문서에서 style 속성 본문 조각(text + 문서 offset + kind)을 모두 수집한다.
+ * 문서에서 style 속성 본문 조각을 하나씩 내보내 임시 배열을 만들지 않는다.
  *  - style="..." | style='...' | style={`...`}
  *  - :style="..." (Vue), [style]="..." (Angular), ngStyle="..."
  *  - JSX `style={{...}}` 객체 리터럴 (kind: 'object')
  */
-function findStyleFragments(text: string): ScannedFragment[] {
+function* findStyleFragments(text: string): Iterable<ScannedFragment> {
 
     // openerIdx 위치에 따옴표가 있다고 가정하고, 그 literal의 본문과 offset을 반환한다.
     function extractStringLiteral(openerIndex: number): ScannedFragment | null {
@@ -208,15 +209,9 @@ function findStyleFragments(text: string): ScannedFragment[] {
         return { offset, text: text.slice(offset, closerIndex - 1), kind: 'object' };
     }
 
-    const fragments: ScannedFragment[] = [];
-    let coveredUntil = 0;
-
-    STYLE_ATTR_PATTERN.lastIndex = 0;
+    const pattern = new RegExp(STYLE_ATTR_PATTERN.source, STYLE_ATTR_PATTERN.flags);
     let m: RegExpExecArray | null;
-    while ((m = STYLE_ATTR_PATTERN.exec(text)) !== null) {
-        if (m.index < coveredUntil) {
-            continue;
-        }
+    while ((m = pattern.exec(text)) !== null) {
         /*
          * m[0]: 매치 전체           e.g. ` style="`
          * m[1]: 속성명             e.g. `style` (또는 `[style]`, `ngStyle` 등)
@@ -247,11 +242,9 @@ function findStyleFragments(text: string): ScannedFragment[] {
         if (fragment == null) {
             continue;
         }
-        fragments.push(fragment);
-        coveredUntil = fragment.offset + fragment.text.length + 1;
+        pattern.lastIndex = fragment.offset + fragment.text.length + 1;
+        yield fragment;
     }
-
-    return fragments;
 }
 
 /**
@@ -264,6 +257,7 @@ function findStyleFragments(text: string): ScannedFragment[] {
  *      `paddingTop: 16, color: 'red'`             → ['paddingTop: 16', " color: 'red'"]
  */
 export function extractStyleTokens(text: string): StyleToken[] {
+    if (text.length > MAX_DOCUMENT_CHARACTERS) return [];
     function tokenizeStringFragment(fragment: ScannedFragment, out: StyleToken[]): void {
         const { text: body, offset } = fragment;
         let i = 0;
@@ -330,6 +324,7 @@ export function extractStyleTokens(text: string): StyleToken[] {
                 category,
                 isCustomProperty,
             });
+            if (out.length > MAX_STYLE_TOKENS) return;
         }
     }
 
@@ -445,6 +440,7 @@ export function extractStyleTokens(text: string): StyleToken[] {
                 category,
                 isCustomProperty,
             });
+            if (out.length > MAX_STYLE_TOKENS) return;
         }
     }
 
@@ -456,6 +452,8 @@ export function extractStyleTokens(text: string): StyleToken[] {
         } else {
             tokenizeStringFragment(fragment, tokens);
         }
+        // Do not retain a partial parse; a later edit can bring it back under the limit.
+        if (tokens.length > MAX_STYLE_TOKENS) return [];
     }
     return tokens;
 }
@@ -481,47 +479,4 @@ function skipObjectDeclaration(body: string, start: number): number {
         i++;
     }
     return i;
-}
-
-// ---------------------------------------------------------------------------
-// position resolution
-// ---------------------------------------------------------------------------
-
-/**
- * 텍스트의 각 줄 시작 offset을 미리 계산한다.
- * `\n` 위치를 한 번만 스캔해 두고, offset → Position 변환은 binary search로 처리.
- */
-export function buildLineStarts(text: string): number[] {
-    const starts: number[] = [0];
-    for (let i = 0; i < text.length; i++) {
-        if (text.charCodeAt(i) === 10 /* '\n' */) {
-            starts.push(i + 1);
-        }
-    }
-    return starts;
-}
-
-/**
- * 미리 계산된 lineStarts로 offset 두 개를 vscode.Range로 변환한다.
- * binary search로 offset → Position을 만든다 (line `lo`의 시작이 offset 이하인 가장 큰 lo).
- */
-export function rangeFromOffsets(
-    lineStarts: number[],
-    start: number,
-    end: number
-): vscode.Range {
-    function positionAt(offset: number): vscode.Position {
-        let lo = 0;
-        let hi = lineStarts.length - 1;
-        while (lo < hi) {
-            const mid = (lo + hi + 1) >>> 1;
-            if (lineStarts[mid] > offset) {
-                hi = mid - 1;
-            } else {
-                lo = mid;
-            }
-        }
-        return new vscode.Position(lo, offset - lineStarts[lo]);
-    }
-    return new vscode.Range(positionAt(start), positionAt(end));
 }

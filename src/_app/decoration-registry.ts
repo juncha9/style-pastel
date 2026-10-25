@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
-import { CATEGORY_STYLES, CSS_VARIABLE_COLOR } from '../_defs';
+import { CATEGORY_STYLES, CSS_VARIABLE_COLOR, MAX_DECORATION_RANGES } from '../_defs';
 import { CategoryStyle, StyleToken, StyleCategory } from '../_types';
-import { rangeFromOffsets } from '../_libs';
+import { OffsetWindow, visibleTokens } from './visible-tokens';
 
 /*
  * declaration 안에서 `--<id>` 위치를 찾는 패턴.
@@ -35,7 +35,6 @@ function buildCssVariableReferenceDecoration(): vscode.TextEditorDecorationType 
  * 데코레이션 인스턴스의 소유자.
  *  - 3종 데코레이션(anchor / cssVariable anchor / cssVariable ref) 생성·해제·적용.
  *  - apply()는 토큰 목록에서 카테고리별 range bucket을 빌드해 setDecorations로 발행한다.
- *  - reinit()은 config 변경 시 색·스타일을 갱신하기 위해 dispose → init을 한 번에 처리.
  */
 export class DecorationRegistry implements vscode.Disposable {
     private readonly anchor = new Map<StyleCategory, vscode.TextEditorDecorationType>();
@@ -43,12 +42,6 @@ export class DecorationRegistry implements vscode.Disposable {
     private cssVariableRef: vscode.TextEditorDecorationType | undefined;
 
     constructor() {
-        this.init();
-    }
-
-    /** config 변경 시 모든 인스턴스를 새로 만든다. */
-    reinit(): void {
-        this.dispose();
         this.init();
     }
 
@@ -73,36 +66,50 @@ export class DecorationRegistry implements vscode.Disposable {
     }
 
     /** 토큰을 카테고리별 bucket으로 모아 setDecorations로 적용한다. */
-    apply(editor: vscode.TextEditor, tokens: readonly StyleToken[], lineStarts: number[]): void {
+    apply(
+        editor: vscode.TextEditor, tokens: readonly StyleToken[],
+        viewport: readonly OffsetWindow[], padded: readonly OffsetWindow[]
+    ): boolean {
         const anchorBuckets = this.makeBuckets();
         const cssVariableAnchorRanges: vscode.Range[] = [];
         const cssVariableRefRanges: vscode.Range[] = [];
-
-        for (const token of tokens) {
-            // property name anchor — `--xxx`는 cssVariable 색, 그 외는 카테고리 색.
-            if (token.isCustomProperty) {
-                cssVariableAnchorRanges.push(
-                    rangeFromOffsets(lineStarts, token.anchorStart, token.anchorEnd)
-                );
-            } else {
-                anchorBuckets.get(token.category)?.push(
-                    rangeFromOffsets(lineStarts, token.anchorStart, token.anchorEnd)
-                );
+        let rangeCount = 0;
+        let complete = true;
+        const overlaps = (windows: readonly OffsetWindow[], start: number, end: number): boolean =>
+            windows.some(window => start < window.end && end > window.start);
+        const appendRange = (
+            bucket: vscode.Range[], start: number, end: number, windows: readonly OffsetWindow[]
+        ): boolean => {
+            if (!overlaps(windows, start, end) || (windows === padded && overlaps(viewport, start, end))) return true;
+            if (rangeCount >= MAX_DECORATION_RANGES) {
+                complete = false;
+                return false;
             }
-            /*
-             * value 영역(anchorEnd 이후)의 `--xxx` 참조 — `var(--brand)` 안의 `--brand`.
-             * raw 안에서 anchor 뒤쪽 substring만 검사해 anchor 자체와 중복되지 않게 한다.
-             */
-            const valueOffset = token.anchorEnd - token.start;
-            const valueText = token.raw.slice(valueOffset);
-            if (valueText.includes('--')) {
-                CSS_VARIABLE_PATTERN.lastIndex = 0;
-                let m: RegExpExecArray | null;
-                while ((m = CSS_VARIABLE_PATTERN.exec(valueText)) !== null) {
-                    const varStart = token.anchorEnd + m.index;
-                    cssVariableRefRanges.push(
-                        rangeFromOffsets(lineStarts, varStart, varStart + m[0].length)
-                    );
+            bucket.push(new vscode.Range(editor.document.positionAt(start), editor.document.positionAt(end)));
+            rangeCount++;
+            return true;
+        };
+
+        // A declaration can span many lines. Prioritize actual anchors/references,
+        // not just tokens whose values happen to intersect the viewport.
+        windowsLoop: for (const windows of [viewport, padded]) {
+            for (const token of visibleTokens(tokens, windows)) {
+                // property name anchor — `--xxx`는 cssVariable 색, 그 외는 카테고리 색.
+                const bucket = token.isCustomProperty ? cssVariableAnchorRanges : anchorBuckets.get(token.category);
+                if (bucket != null && !appendRange(bucket, token.anchorStart, token.anchorEnd, windows)) break windowsLoop;
+                /*
+                 * value 영역(anchorEnd 이후)의 `--xxx` 참조 — `var(--brand)` 안의 `--brand`.
+                 * anchor 뒤에서 검색을 시작해 custom property anchor와 중복되지 않게 한다.
+                 */
+                const valueOffset = Math.max(token.anchorEnd, windows[0].start) - token.start;
+                if (token.raw.includes('--', valueOffset)) {
+                    CSS_VARIABLE_PATTERN.lastIndex = valueOffset;
+                    let m: RegExpExecArray | null;
+                    while ((m = CSS_VARIABLE_PATTERN.exec(token.raw)) !== null) {
+                        const varStart = token.start + m.index;
+                        if (varStart >= windows[windows.length - 1].end) break;
+                        if (!appendRange(cssVariableRefRanges, varStart, varStart + m[0].length, windows)) break windowsLoop;
+                    }
                 }
             }
         }
@@ -114,6 +121,7 @@ export class DecorationRegistry implements vscode.Disposable {
         if (this.cssVariableRef != null) {
             editor.setDecorations(this.cssVariableRef, cssVariableRefRanges);
         }
+        return complete;
     }
 
     private init(): void {

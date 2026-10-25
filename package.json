@@ -2,7 +2,7 @@
     "name": "style-pastel",
     "displayName": "Style Pastel",
     "description": "Highlights HTML inline style declarations by category with distinct colors for visual scanning",
-    "version": "0.0.1",
+    "version": "0.1.0",
     "publisher": "alkemic-studio",
     "license": "MIT",
     "icon": "icon.png",
@@ -65,6 +65,8 @@
         "build": "tsup",
         "watch": "tsup --watch",
         "typecheck": "tsc --noEmit -p ./",
+        "test": "node --test tests/*.test.cjs",
+        "benchmark": "node --expose-gc tests/benchmark.cjs",
         "package": "npx @vscode/vsce package",
         "publish": "npx @vscode/vsce publish"
     },

@@ -30,6 +30,7 @@ Works in both `style="..."` strings and JSX `style={{ ... }}` objects (kebab-cas
 - **Multi-attribute support** — picks up `style`, `:style` (Vue), `[style]` (Angular), `ngStyle`, and JSX `style={` `` ` `` `...` `` ` `` `}` template literals
 - **Long property aware** — `padding-inline-start`, `border-top-left-radius`, `-webkit-mask-image`, etc. classify by their longest matching prefix
 - **Debounced updates** — re-highlights 150ms after edits to stay snappy on large files
+- **Viewport rendering** — creates decorations for visible lines and a 20-line margin; split editors share document analysis
 
 ## Categories
 
@@ -78,10 +79,46 @@ For JSX object form, each `key: value` pair becomes one token, separated at top-
 
 ## Commands
 
-| Command                                       | Description                                                                                         |
-| --------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `Style Pastel: Toggle Highlighting`           | Flip `stylePastel.enabled` — writes to workspace settings if defined there, otherwise to global.    |
-| `Style Pastel: Inspect Declaration at Cursor` | Shows the category of the declaration under the cursor in the status bar (debug helper).            |
+| Command | Description |
+| --- | --- |
+| `Style Pastel: Toggle Highlighting` | Flip `stylePastel.enabled` — writes to workspace settings if defined there, otherwise to global. |
+
+## Performance
+
+Starting with 0.1.0, only visible documents retain parsed declarations. Hiding or closing a document, or disabling highlighting, releases its cache and pending timers. The cache stores tokens without a separate copy of the full source or a line-offset table. Scrolling within the painted margin reuses existing decorations.
+
+Small edits within one plain declaration value (such as `padding: 16px` or JSX `paddingTop: 16`) update cached tokens directly. A bounded burst of these edits shifts subsequent tokens once. Property names, quotes, separators, expressions, edits across declarations, and larger batches trigger a full parse so multiline style strings and JSX objects retain their context.
+
+- Documents above 2,097,152 UTF-16 code units or 200,000 declarations are skipped. Highlighting resumes when an edit brings them back within the limits.
+- Each editor applies at most 4,000 decoration ranges, including CSS variable references. Visible property names and references take priority over the margin, even within multiline values. Dense views may be only partially highlighted; scrolling retries the visible range.
+- Pending incremental edits are limited to 32 events and 2,048 inserted/deleted code units. Larger edits retain only a refresh timer until the 150ms debounce expires.
+
+## Development
+
+```sh
+npm run typecheck
+npm test
+npm run build
+npm run benchmark
+npm run benchmark -- --baseline <git-ref>
+```
+
+In an Extension Development Host (F5), hovering over a declaration also shows its property name, category, and source text. This inspection hover is enabled only in development mode.
+
+Tests cover viewport rendering, split editors, cache disposal, size limits, parser equivalence while editing, and the existing samples. Sample compatibility is checked against token counts and digests captured from the pre-optimization commit `8aa1d9e`.
+
+The benchmark compares decoration allocations, editing time, and approximate retained JavaScript heap with a mocked VS Code API. It uses a fresh process and post-GC heap delta for each case; mock document storage, real debounce delay, VS Code IPC, and rendering are excluded. Use an Extension Development Host to check actual editor behavior and total memory use.
+
+Example comparison of 0.1.0 with `8aa1d9e` on Node 24.19.0 (10,000 rows, 80,000 declarations, 40 visible lines; reproduce with `npm run benchmark -- --baseline 8aa1d9e`):
+
+| Measurement | Before | After |
+| --- | ---: | ---: |
+| Initial decoration ranges | 90,000 | 540 |
+| Approximate retained heap | 20.4 MiB | 9.5 MiB |
+| Equal-length value edit, median | 24.9 ms | 0.3 ms |
+| Property-name edit, median | 19.8 ms | 29.4 ms |
+
+Property-name edits now perform a full parse to preserve multiline context, so that case can take longer. Timings and heap deltas vary by environment; these are mock measurements, not total VS Code memory savings.
 
 ## License
 

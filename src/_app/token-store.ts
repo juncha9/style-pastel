@@ -1,166 +1,87 @@
 import * as vscode from 'vscode';
 import { StyleToken } from '../_types';
+import { MAX_DOCUMENT_CHARACTERS, MAX_PENDING_CHANGES } from '../_defs';
 import { extractStyleTokens } from '../_libs';
+import type { SingleChange } from './refresh-scheduler';
 
-/*
- * 문서별 토큰 캐시 엔트리. version은 vscode.TextDocument.version과 비교용,
- * text는 incremental 재스캔에서 변경 전 본문을 참고하기 위해 보관.
- */
 interface DocCache {
     readonly version: number;
-    readonly text: string;
     readonly tokens: readonly StyleToken[];
 }
 
-// 변경이 같은 라인 안이고 추가/삭제 모두 줄넘김이 없는 경우만 incremental을 시도.
-// 윈도우 = 변경 라인 ±LINE_BUFFER. 멀티라인 style 속성이 윈도우 밖으로 나가지 않는다는 가정.
-const LINE_BUFFER = 5;
-// 단일 변경이라도 큰 페이스트라면 full 재스캔이 더 안전.
-const INCREMENTAL_MAX_CHARS = 200;
+// Only plain values can be changed without revisiting CSS/JS literal boundaries.
+// Property edits, quotes, comments, expressions and separators require a full parse.
+const SIMPLE_DECLARATION = /^[A-Za-z_$-][A-Za-z0-9_$-]*\s*:\s*[A-Za-z0-9_#.%+ -]+$/;
+const UNSAFE_EDIT_CHAR = /[^A-Za-z0-9_#.%+-]/;
 
-/*
- * 문서 → 토큰 캐시. 두 단계 fast-path를 제공한다.
- *  ① version match  → 캐시 그대로 반환 (visibility 변경, config 캐스케이드 등)
- *  ② 단순 변경 1건  → windowed 부분 재스캔 (typing 시 핫패스)
- *  ③ 그 외          → 전체 재추출
- *
- * Disposable이 아닌 이유: WeakMap이라 document가 GC되면 자동 정리됨.
- */
 export class TokenStore {
-    private readonly cache = new WeakMap<vscode.TextDocument, DocCache>();
+    private cache = new WeakMap<vscode.TextDocument, DocCache>();
 
-    getOrExtract(
-        document: vscode.TextDocument,
-        text: string,
-        pendingChanges: readonly vscode.TextDocumentContentChangeEvent[] | undefined
-    ): readonly StyleToken[] {
+    getOrExtract(document: vscode.TextDocument, pending?: readonly SingleChange[]): readonly StyleToken[] {
         const cached = this.cache.get(document);
-        if (cached?.version === document.version) {
-            return cached.tokens;
+        if (cached?.version === document.version) return cached.tokens;
+
+        // Avoid reading oversized documents, and remember skipped versions too.
+        const length = document.offsetAt(new vscode.Position(document.lineCount, 0));
+        let tokens: readonly StyleToken[] = [];
+        if (length <= MAX_DOCUMENT_CHARACTERS) {
+            const contiguous = cached != null && pending != null && pending.length > 0
+                && pending.length <= MAX_PENDING_CHANGES
+                && pending[pending.length - 1].version === document.version
+                && pending.every((entry, index) => entry.version === cached.version + index + 1);
+            tokens = contiguous
+                ? this.tryUpdateValue(cached.tokens, pending) ?? extractStyleTokens(document.getText())
+                : extractStyleTokens(document.getText());
         }
-        if (cached != null && pendingChanges != null) {
-            const incremental = this.tryIncrementalRescan(cached, text, pendingChanges);
-            if (incremental != null) {
-                this.cache.set(document, { version: document.version, text, tokens: incremental });
-                return incremental;
-            }
-        }
-        const tokens = extractStyleTokens(text);
-        this.cache.set(document, { version: document.version, text, tokens });
+        this.cache.set(document, { version: document.version, tokens });
         return tokens;
     }
 
-    /*
-     * cached 토큰을 변경 1건에 맞춰 부분 재계산한다.
-     * 사용 가능 조건:
-     *  - 변경 1개
-     *  - 변경 전/후 모두 줄넘김 미포함
-     *  - 변경 길이/추가 텍스트 길이 모두 INCREMENTAL_MAX_CHARS 이하
-     *
-     * 알고리즘:
-     *  ① 변경이 위치한 post-edit 라인 범위(±LINE_BUFFER)를 윈도우로 잡는다.
-     *  ② cached 토큰을 post-edit 좌표로 매핑(변경 이후 토큰은 delta만큼 shift, 변경 영역과 겹치는 토큰은 drop).
-     *  ③ 윈도우와 겹치는 cached 토큰을 drop.
-     *  ④ 윈도우 substring을 extractStyleTokens로 재스캔하고 absolute offset으로 환산해 합친다.
-     */
-    private tryIncrementalRescan(
-        cached: DocCache,
-        newText: string,
-        changes: readonly vscode.TextDocumentContentChangeEvent[]
-    ): StyleToken[] | null {
-        if (changes.length !== 1) {
-            return null;
+    delete(document: vscode.TextDocument): void {
+        this.cache.delete(document);
+    }
+
+    clear(): void {
+        this.cache = new WeakMap();
+    }
+
+    private tryUpdateValue(tokens: readonly StyleToken[], changes: readonly SingleChange[]): StyleToken[] | null {
+        const start = changes[0].change.rangeOffset;
+        let lo = 0;
+        let hi = tokens.length;
+        while (lo < hi) {
+            const mid = (lo + hi) >>> 1;
+            if (tokens[mid].end < start) lo = mid + 1;
+            else hi = mid;
         }
-        const change = changes[0];
-        if (change.text.length > INCREMENTAL_MAX_CHARS || change.rangeLength > INCREMENTAL_MAX_CHARS) {
-            return null;
-        }
-        if (change.text.includes('\n')) {
-            return null;
-        }
-        const removed = cached.text.slice(change.rangeOffset, change.rangeOffset + change.rangeLength);
-        if (removed.includes('\n')) {
-            return null;
+        const token = tokens[lo];
+        if (token == null || !SIMPLE_DECLARATION.test(token.raw)) return null;
+        const valueStart = token.raw.indexOf(':') + 1;
+        let raw = token.raw;
+        for (const { change } of changes) {
+            if (change.range.start.line !== change.range.end.line || UNSAFE_EDIT_CHAR.test(change.text)) return null;
+            const relativeStart = change.rangeOffset - token.start;
+            const relativeEnd = relativeStart + change.rangeLength;
+            if (relativeStart < valueStart || relativeEnd > raw.length
+                || UNSAFE_EDIT_CHAR.test(raw.slice(relativeStart, relativeEnd))) return null;
+            raw = raw.slice(0, relativeStart) + change.text + raw.slice(relativeEnd);
+            // The full parser trims trailing whitespace; retain that exact boundary.
+            if (!SIMPLE_DECLARATION.test(raw) || /\s$/.test(raw)) return null;
         }
 
-        const preStart = change.rangeOffset;
-        const preEnd = change.rangeOffset + change.rangeLength;
-        const delta = change.text.length - change.rangeLength;
-        const postStart = preStart;
-        const postEnd = preStart + change.text.length;
-
-        /*
-         * 윈도우 경계 — ±LINE_BUFFER 라인.
-         *  - windowStart는 발견된 \n 위치에 둔다 — STYLE_ATTR_PATTERN의 leading `(?:\s|:|\()` 가
-         *    substring 첫 매치에서도 정상 작동하도록 보장.
-         */
-        let windowStart = postStart;
-        {
-            let lines = 0;
-            while (windowStart > 0) {
-                windowStart--;
-                if (newText.charCodeAt(windowStart) === 10) {
-                    lines++;
-                    if (lines > LINE_BUFFER) {
-                        break;
-                    }
-                }
+        const delta = raw.length - token.raw.length;
+        const updated = tokens.slice();
+        updated[lo] = { ...token, end: token.end + delta, raw };
+        // Apply a burst once. Equal-length edits reuse all unaffected token objects.
+        if (delta !== 0) {
+            for (let i = lo + 1; i < updated.length; i++) {
+                const t = updated[i];
+                updated[i] = {
+                    ...t, start: t.start + delta, end: t.end + delta,
+                    anchorStart: t.anchorStart + delta, anchorEnd: t.anchorEnd + delta,
+                };
             }
         }
-        let windowEnd = postEnd;
-        {
-            let lines = 0;
-            while (windowEnd < newText.length) {
-                if (newText.charCodeAt(windowEnd) === 10) {
-                    lines++;
-                    if (lines > LINE_BUFFER) {
-                        break;
-                    }
-                }
-                windowEnd++;
-            }
-        }
-
-        // cached 토큰 → post-edit 좌표로 매핑.
-        const shifted: StyleToken[] = [];
-        for (const t of cached.tokens) {
-            if (t.end > preStart && t.start < preEnd) {
-                continue; // 변경 영역과 겹침
-            }
-            if (t.start >= preEnd) {
-                shifted.push({
-                    start: t.start + delta,
-                    end: t.end + delta,
-                    anchorStart: t.anchorStart + delta,
-                    anchorEnd: t.anchorEnd + delta,
-                    raw: t.raw,
-                    category: t.category,
-                    isCustomProperty: t.isCustomProperty,
-                });
-            } else {
-                shifted.push(t);
-            }
-        }
-
-        // 윈도우와 겹치는 토큰 drop, 그 외는 보존.
-        const kept = shifted.filter(t => t.end <= windowStart || t.start >= windowEnd);
-
-        // 윈도우 재스캔. lookbehind나 leading 문자 클래스 regex가 substring 시작점에서
-        // 오작동하지 않도록 windowStart는 줄 시작 직전 \n 위치에 맞춰져 있다.
-        const windowText = newText.slice(windowStart, windowEnd);
-        const windowTokens = extractStyleTokens(windowText);
-        const fresh: StyleToken[] = windowTokens.map(t => ({
-            start: t.start + windowStart,
-            end: t.end + windowStart,
-            anchorStart: t.anchorStart + windowStart,
-            anchorEnd: t.anchorEnd + windowStart,
-            raw: t.raw,
-            category: t.category,
-            isCustomProperty: t.isCustomProperty,
-        }));
-
-        const merged = kept.concat(fresh);
-        merged.sort((a, b) => a.start - b.start);
-        return merged;
+        return updated;
     }
 }

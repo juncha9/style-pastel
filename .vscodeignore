@@ -17,6 +17,7 @@ src/**
 # Test files
 **/.vscode-test.*
 .vscode-test/**
+tests/**
 
 # Dependencies (only those needed at runtime are included via dependencies in package.json)
 # (vsce automatically excludes devDependencies)

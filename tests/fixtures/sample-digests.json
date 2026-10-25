@@ -1,0 +1,70 @@
+{
+  "baseline": "8aa1d9e",
+  "lineEndings": "LF",
+  "samples": {
+    "all-categories.html": {
+      "count": 118,
+      "sha256": "ac296feea3c2c48b5d95db97b92f0a30afa0b4e3d65ebf1859c14ccc333b754e"
+    },
+    "angular-template.html": {
+      "count": 44,
+      "sha256": "91ebc7bdbd16ff0e8b9d0b4ff8225acb9fee15e8969408317a6ef9d05b0cc143"
+    },
+    "Component-mixed.tsx": {
+      "count": 85,
+      "sha256": "7040512fe565e6bb0b95dd5e1530450216955f13c4be6b57be06bed020419556"
+    },
+    "Component-object.tsx": {
+      "count": 63,
+      "sha256": "9fab1e4b9f0826f0d2fbba84175f130ceaf87b36645348fed0690452bf3b38a6"
+    },
+    "Component.tsx": {
+      "count": 72,
+      "sha256": "796dcf656300fae464876a870d46cb9d965d11dc3ba0bfb914065c74040d0c6f"
+    },
+    "css-variables.html": {
+      "count": 18,
+      "sha256": "fce7235fafee8e81809b2a4e47e75f3e48d9fbeeb843ce8466121d8ad12a540f"
+    },
+    "edge-cases.html": {
+      "count": 35,
+      "sha256": "cebe79fbddaa759686a4c3c49a39984d830de4002676b5f48fb15d8913961769"
+    },
+    "header.astro": {
+      "count": 28,
+      "sha256": "630fefa380fc0b1de6221a42cbdeeb0381f11fd47d4dae31b0c028ade42681d6"
+    },
+    "index.html": {
+      "count": 77,
+      "sha256": "681e8a71a38e43e1b1dce524acc1af29a2e523d78c812050662b9f30dff33668"
+    },
+    "Landing.astro": {
+      "count": 85,
+      "sha256": "14ec5354eae870f8723c64d5752d5bd0dce6f4af0e23a9f5a4d19f957b01fe01"
+    },
+    "long-prefixes.html": {
+      "count": 43,
+      "sha256": "f457fcd4b2e3b41b18d61e295ae212baec73f8af90942d848763ec3d28aaa2f3"
+    },
+    "multi-line.html": {
+      "count": 18,
+      "sha256": "be144101e26f72fdf7aba7f94cfafc7aee0c9acfefb57dd5ecf02455217fceea"
+    },
+    "Page.svelte": {
+      "count": 77,
+      "sha256": "3bea7496b17d6954b83c142245a0555b0fb5b66f50e15d3a1844f7f48de7eb0c"
+    },
+    "page.vue": {
+      "count": 35,
+      "sha256": "396ad7f0213c62d248409f4d014f056584f9ce9dbde54cf593a5e82a747cc8fe"
+    },
+    "widget.svelte": {
+      "count": 29,
+      "sha256": "70b10570b253b5256f2d78bc03af8fded9b1466106028a290525e3fb644e48ae"
+    },
+    "Widget.vue": {
+      "count": 47,
+      "sha256": "addc406d039ee435c1914b41d927aa0190516593e2d7c58fa4f78978b19dac6c"
+    }
+  }
+}
