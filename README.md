@@ -1,8 +1,8 @@
 # Style Pastel
 
-[![VS Marketplace Version](https://img.shields.io/visual-studio-marketplace/v/alkemic-studio.style-pastel?color=007ACC&logo=visual-studio-code&label=marketplace)](https://marketplace.visualstudio.com/items?itemName=alkemic-studio.style-pastel)
-[![VS Marketplace Installs](https://img.shields.io/visual-studio-marketplace/i/alkemic-studio.style-pastel?color=informational&logo=visual-studio-code)](https://marketplace.visualstudio.com/items?itemName=alkemic-studio.style-pastel)
-[![VS Marketplace Rating](https://img.shields.io/visual-studio-marketplace/r/alkemic-studio.style-pastel?color=orange&logo=visual-studio-code)](https://marketplace.visualstudio.com/items?itemName=alkemic-studio.style-pastel&ssr=false#review-details)
+[![VS Marketplace Version](https://img.shields.io/visual-studio-marketplace/v/juncha9.style-pastel-v2?color=007ACC&logo=visual-studio-code&label=marketplace)](https://marketplace.visualstudio.com/items?itemName=juncha9.style-pastel-v2)
+[![VS Marketplace Installs](https://img.shields.io/visual-studio-marketplace/i/juncha9.style-pastel-v2?color=informational&logo=visual-studio-code)](https://marketplace.visualstudio.com/items?itemName=juncha9.style-pastel-v2)
+[![VS Marketplace Rating](https://img.shields.io/visual-studio-marketplace/r/juncha9.style-pastel-v2?color=orange&logo=visual-studio-code)](https://marketplace.visualstudio.com/items?itemName=juncha9.style-pastel-v2&ssr=false#review-details)
 [![GitHub stars](https://img.shields.io/github/stars/juncha9/style-pastel?color=f5d90a&logo=github)](https://github.com/juncha9/style-pastel/stargazers)
 [![last commit](https://img.shields.io/github/last-commit/juncha9/style-pastel?color=blueviolet&logo=github)](https://github.com/juncha9/style-pastel/commits/main)
 [![license](https://img.shields.io/github/license/juncha9/style-pastel?color=green)](./LICENSE.md)
@@ -34,7 +34,7 @@ Works in both `style="..."` strings and JSX `style={{ ... }}` objects (kebab-cas
 
 ## Categories
 
-Six high-level groups, sharing the same palette as [Tailwind Pastel](https://marketplace.visualstudio.com/items?itemName=alkemic-studio.tailwind-pastel) so the visual language stays consistent if you use both:
+Six high-level groups, sharing the same palette as [Tailwind Pastel](https://marketplace.visualstudio.com/items?itemName=juncha9.tailwind-pastel-v2) so the visual language stays consistent if you use both:
 
 | Category       | Color   | Covers                                                                              |
 | -------------- | ------- | ----------------------------------------------------------------------------------- |

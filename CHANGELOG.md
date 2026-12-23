@@ -4,6 +4,12 @@ All notable changes to **Style Pastel** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.2] - 2026-12-23
+
+### Changed
+
+- Moved to the `juncha9` publisher under a new extension ID, `juncha9.style-pastel-v2`. The previous extension, `alkemic-studio.style-pastel`, no longer receives updates, so install this one and uninstall the old one.
+
 ## [0.1.1] - 2026-12-23
 
 ### Changed
@@ -36,7 +42,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Added
 
 - Initial release.
-- Category-based highlighting for HTML inline `style` declarations across six groups: **Layout**, **Box**, **Typography**, **Surface**, **Motion**, **Other**. Palette matches [Tailwind Pastel](https://marketplace.visualstudio.com/items?itemName=alkemic-studio.tailwind-pastel).
+- Category-based highlighting for HTML inline `style` declarations across six groups: **Layout**, **Box**, **Typography**, **Surface**, **Motion**, **Other**. Palette matches [Tailwind Pastel](https://marketplace.visualstudio.com/items?itemName=juncha9.tailwind-pastel-v2).
 - Anchor-only decoration: only the property name (e.g. `padding` in `padding: 16px`) gets the category color — values stay untinted so dense walls of declarations remain readable.
 - CSS custom property highlighting:
     - `--brand: red;` — the declaration's property name gets a distinct cool tone (slate-300).
@@ -61,6 +67,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
     - Document-level token cache keyed by `TextDocument.version`.
     - Windowed incremental rescan for single-line edits — only the affected ±5 lines are re-extracted, the rest of the cache is shifted by the change delta.
 
+[0.1.2]: https://github.com/juncha9/style-pastel/releases/tag/ver/0.1.2
 [0.1.1]: https://github.com/juncha9/style-pastel/releases/tag/ver/0.1.1
 [0.1.0]: https://github.com/juncha9/style-pastel/compare/v0.0.1...v0.1.0
 [0.0.1]: https://github.com/juncha9/style-pastel/releases/tag/v0.0.1

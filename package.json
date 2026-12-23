@@ -1,9 +1,9 @@
 {
-    "name": "style-pastel",
-    "displayName": "Style Pastel",
+    "name": "style-pastel-v2",
+    "displayName": "Style Pastel v2",
     "description": "Highlights HTML inline style declarations by category with distinct colors for visual scanning",
     "version": "0.1.1",
-    "publisher": "alkemic-studio",
+    "publisher": "juncha9",
     "license": "MIT",
     "icon": "icon.png",
     "repository": {
