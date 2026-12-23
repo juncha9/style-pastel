@@ -2,7 +2,7 @@
     "name": "style-pastel",
     "displayName": "Style Pastel",
     "description": "Highlights HTML inline style declarations by category with distinct colors for visual scanning",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "publisher": "alkemic-studio",
     "license": "MIT",
     "icon": "icon.png",
